@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sepsis Guardian — Rules-Based CDS (MVP Prototype)</title>
+<style>
+:root{
+  --navy:#0E2A47; --navy2:#13315C; --teal:#0F7C74; --mint:#1FA37F;
+  --gold:#F2A81D; --red:#C0392B; --amber:#E08A0B; --green:#1E8449;
+  --bg:#F3F6FA; --card:#FFFFFF; --line:#DDE5EE; --muted:#5B7089; --ink:#0E2A47;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%}
+body{font-family:"Segoe UI",Calibri,Arial,Helvetica,sans-serif;background:var(--bg);color:var(--ink);}
+body.ar{direction:rtl;font-family:"Segoe UI","Tahoma",Arial,sans-serif}
+.app{display:flex;min-height:100vh}
+/* ---------- Sidebar ---------- */
+.side{width:232px;flex:0 0 232px;background:var(--navy);color:#fff;display:flex;flex-direction:column;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;padding:0 18px 16px}
+.shield{width:38px;height:44px;flex:0 0 38px}
+.brand h1{font-size:17px;line-height:1.05;margin:0;letter-spacing:.4px}
+.brand small{display:block;font-size:10px;color:var(--gold);font-weight:600;letter-spacing:.6px;margin-top:3px}
+.navitem{display:flex;align-items:center;gap:10px;padding:11px 18px;font-size:14px;color:#C7D8E8;cursor:pointer;border-inline-start:4px solid transparent}
+.navitem:hover{background:rgba(255,255,255,.06);color:#fff}
+.navitem.on{background:rgba(255,255,255,.10);color:#fff;border-inline-start-color:var(--gold);font-weight:600}
+.badge{margin-inline-start:auto;background:var(--red);color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;font-weight:700}
+.sidefoot{margin-top:auto;padding:14px 18px;font-size:10.5px;color:#8FA9C2;border-top:1px solid rgba(255,255,255,.12)}
+/* ---------- Main ---------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{background:#fff;border-bottom:1px solid var(--line);padding:12px 22px;display:flex;align-items:center;gap:14px}
+.top h2{margin:0;font-size:19px}
+.top .sub{font-size:12px;color:var(--muted)}
+.spacer{margin-inline-start:auto}
+.btn{border:0;border-radius:7px;padding:9px 15px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn-ghost{background:#EDF2F8;color:var(--navy2)}
+.btn-teal{background:var(--teal);color:#fff}
+.btn-gold{background:var(--gold);color:#3A2B00}
+.btn-red{background:var(--red);color:#fff}
+.btn-green{background:var(--green);color:#fff}
+.btn:hover{filter:brightness(1.07)}
+.demoflag{background:#FFF6E0;border:1px solid #F0D48A;color:#7A5B00;font-size:11.5px;padding:6px 22px;font-weight:600}
+.wrap{padding:18px 22px 34px;overflow:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 3px rgba(14,42,71,.06)}
+.grid{display:grid;gap:14px}
+h3.sec{font-size:12px;letter-spacing:1.1px;text-transform:uppercase;color:var(--muted);margin:0 0 9px}
+/* ---------- Worklist ---------- */
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{background:#F7FAFD;text-align:start;font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:11px 12px;border-bottom:1px solid #EEF3F8}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#F5FAFF}
+.pill{display:inline-block;border-radius:20px;padding:3px 11px;font-size:11.5px;font-weight:700;color:#fff}
+.p-high{background:var(--red)} .p-mod{background:var(--amber)} .p-low{background:var(--green)}
+.score{font-weight:800;font-size:17px}
+.mono{font-variant-numeric:tabular-nums}
+/* ---------- Patient ---------- */
+.two{display:grid;grid-template-columns:1.35fr 1fr;gap:14px}
+.vit{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px}
+.vitbox{border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:#fff}
+.vitbox label{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px}
+.vitbox input{width:100%;border:0;border-bottom:2px solid #E4EBF3;font-size:18px;font-weight:700;color:var(--navy);padding:2px 0;font-family:inherit;background:transparent}
+.vitbox input:focus{outline:0;border-bottom-color:var(--teal)}
+.vitbox.abn{background:#FFF5F4;border-color:#F3C7C1}
+.vitbox.na{background:#F7F9FB;border-style:dashed}
+.vitbox.na input{color:#9AAFBC}
+.vitbox.abn input{color:var(--red)}
+.gauge{text-align:center;padding:16px 12px 12px}
+.gaugeNum{font-size:62px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.gaugeBar{height:11px;border-radius:6px;background:#E7EDF4;margin:12px 0 6px;overflow:hidden}
+.gaugeFill{height:100%;border-radius:6px;transition:width .45s ease}
+.ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}
+.rules{list-style:none;margin:0;padding:0;max-height:190px;overflow:auto}
+.rules li{display:flex;justify-content:space-between;font-size:12.5px;padding:6px 2px;border-bottom:1px dashed #E7EDF4}
+.rules b{color:var(--teal)}
+.alert{border:2px solid var(--red);border-radius:12px;background:#FFF3F1;padding:14px 16px}
+.alert.mod{border-color:var(--amber);background:#FFF9EC}
+.alert.low{border-color:#BFE0CE;background:#F1FAF4}
+.alert h4{margin:0 0 6px;font-size:16px;color:var(--red)}
+.alert.mod h4{color:#9A6200} .alert.low h4{color:var(--green)}
+.acts{margin:8px 0 0;padding-inline-start:18px;font-size:13px;line-height:1.75}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+select,textarea{font-family:inherit;font-size:13px;border:1px solid var(--line);border-radius:7px;padding:8px}
+.audit{font-size:12px;max-height:150px;overflow:auto}
+.audit div{padding:5px 0;border-bottom:1px dashed #E7EDF4;color:var(--muted)}
+.audit b{color:var(--ink)}
+.timer{font-size:12.5px;font-weight:700;color:var(--red)}
+/* ---------- Analytics ---------- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{padding:14px 15px}
+.kpi .n{font-size:31px;font-weight:800;color:var(--navy)}
+.kpi .l{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.kpi .t{font-size:11px;font-weight:700;margin-top:5px}
+.ok{color:var(--green)} .bad{color:var(--red)}
+.bars{display:flex;align-items:flex-end;gap:14px;height:170px;padding:10px 6px 0}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px}
+.bar i{display:block;width:100%;border-radius:5px 5px 0 0;background:var(--teal)}
+.bar span{font-size:11px;color:var(--muted)}
+.bar b{font-size:12px}
+.legend{font-size:11.5px;color:var(--muted);padding:0 6px 10px}
+.hidden{display:none}
+@media(max-width:1050px){.two{grid-template-columns:1fr}.side{width:74px;flex:0 0 74px}.brand h1,.brand small,.navitem span,.sidefoot{display:none}}
+</style>
+</head>
+<body>
+<div id="bootErr" style="display:none;background:#C0392B;color:#fff;padding:10px 18px;font:600 13px/1.4 Segoe UI,Arial;"></div>
+<noscript><div style="background:#FFF6E0;border-bottom:2px solid #E08A0B;color:#7A5B00;padding:12px 18px;font:600 13px/1.5 Segoe UI,Arial">
+JavaScript is switched off in this viewer, so the live scoring is disabled. The worklist below is still shown.
+To run the interactive demo, save this file and open it in Chrome, Edge or Safari on a computer.</div></noscript>
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="side">
+    <div class="brand">
+      <svg class="shield" viewBox="0 0 64 74"><path d="M32 2 4 13v27c0 18 12 28 28 32 16-4 28-14 28-32V13L32 2z" fill="#fff"/><path d="M32 7 9 16v24c0 15 10 24 23 27 13-3 23-12 23-27V16L32 7z" fill="#0E2A47"/><path d="M14 40h9l4-10 6 20 5-14 3 4h9" stroke="#fff" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <div><h1 data-i="brand">SEPSIS<br>GUARDIAN</h1><small data-i="brandsub">MVP • RULES-BASED CDS</small></div>
+    </div>
+    <div class="navitem on" data-view="worklist"><span data-i="nav1">ED Worklist</span></div>
+    <div class="navitem" data-view="patient"><span data-i="nav2">Patient &amp; Alert</span><span class="badge" id="navBadge">2</span></div>
+    <div class="navitem" data-view="analytics"><span data-i="nav3">Analytics</span></div>
+    <div class="navitem" data-view="logic"><span data-i="nav4">Rules &amp; Governance</span></div>
+    <div class="sidefoot" data-i="foot">Sepsis Guardian v1.0 — deterministic rules engine.<br>Human-in-the-loop. Clinician decision is final.</div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="top">
+      <div>
+        <h2 id="topTitle" data-i="t_worklist">Adult ED — Live Screening Worklist</h2>
+        <div class="sub" id="topSub" data-i="s_worklist">One hospital • One adult ED • Rules screen every eligible encounter every 5 minutes</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-ghost" id="langBtn">العربية</button>
+      <button class="btn btn-gold" id="simBtn" data-i="sim">▶ Simulate deterioration</button>
+      <button class="btn btn-ghost" id="resetBtn" data-i="reset">Reset demo</button>
+    </div>
+    <div class="demoflag" data-i="flag">ILLUSTRATIVE PROTOTYPE — synthetic data only. Not connected to live patient data. Not for clinical use.</div>
+    <div class="wrap">
+
+      <!-- WORKLIST -->
+      <section id="v-worklist">
+        <div class="kpis" style="margin-bottom:14px">
+          <div class="card kpi"><div class="n mono" id="wScreened">248</div><div class="l" data-i="k_screened">Encounters screened today</div></div>
+          <div class="card kpi"><div class="n mono" id="wHigh">2</div><div class="l" data-i="k_high">High-risk alerts active</div></div>
+          <div class="card kpi"><div class="n mono" id="wMod">2</div><div class="l" data-i="k_mod">Moderate — reassess</div></div>
+          <div class="card kpi"><div class="n mono">6 min</div><div class="l" data-i="k_ack">Median time to acknowledge</div></div>
+        </div>
+        <div class="card" style="overflow:hidden">
+          <table>
+            <thead><tr>
+              <th data-i="c_bed">Bed</th><th data-i="c_pt">Patient</th><th data-i="c_age">Age</th>
+              <th data-i="c_cc">Chief complaint</th><th class="mono">HR</th><th class="mono">RR</th>
+              <th class="mono">Temp</th><th class="mono">SBP</th><th class="mono" title="Level of consciousness">LOC</th><th class="mono">Lactate</th>
+              <th data-i="c_score">Risk</th><th data-i="c_tier">Tier</th>
+            </tr></thead>
+            <tbody id="wlBody"><tr class="row"><td><b>ED-12</b></td><td>M. A.<div style="font-size:11px;color:var(--muted)"></div></td><td class="mono">62</td><td style="font-size:12.5px">Fever, shortness of breath</td><td class="mono">112</td><td class="mono">24</td><td class="mono">38.6</td><td class="mono"><b>A</b></td><td class="mono">96</td><td class="mono">1.8</td><td class="score mono" style="color:var(--red)">80</td><td><span class="pill p-high">HIGH</span></td></tr><tr class="row"><td><b>ED-04</b></td><td>S. H.<div style="font-size:11px;color:var(--muted)"></div></td><td class="mono">71</td><td style="font-size:12.5px">Abdominal pain, post-op day 3</td><td class="mono">104</td><td class="mono">20</td><td class="mono">37.9</td><td class="mono"><b>A</b></td><td class="mono">112</td><td class="mono">1.9</td><td class="score mono" style="color:var(--amber)">40</td><td><span class="pill p-mod">MODERATE</span></td></tr><tr class="row"><td><b>ED-07</b></td><td>N. K.<div style="font-size:11px;color:var(--muted)"></div></td><td class="mono">44</td><td style="font-size:12.5px">Dysuria, flank pain</td><td class="mono">96</td><td class="mono">18</td><td class="mono">38.4</td><td class="mono"><b>A</b></td><td class="mono">118</td><td class="mono">1.4</td><td class="score mono" style="color:var(--green)">20</td><td><span class="pill p-low">LOW</span></td></tr><tr class="row"><td><b>ED-09</b></td><td>A. R.<div style="font-size:11px;color:var(--muted)"></div></td><td class="mono">78</td><td style="font-size:12.5px">Confusion, reduced oral intake</td><td class="mono">118</td><td class="mono">26</td><td class="mono">36.2</td><td class="mono"><b>V</b></td><td class="mono">88</td><td class="mono">—</td><td class="score mono" style="color:var(--red)">90</td><td><span class="pill p-high">HIGH</span></td></tr><tr class="row"><td><b>ED-02</b></td><td>H. M.<div style="font-size:11px;color:var(--muted)"></div></td><td class="mono">35</td><td style="font-size:12.5px">Ankle sprain</td><td class="mono">78</td><td class="mono">16</td><td class="mono">36.8</td><td class="mono"><b>A</b></td><td class="mono">126</td><td class="mono">0.9</td><td class="score mono" style="color:var(--green)">0</td><td><span class="pill p-low">LOW</span></td></tr><tr class="row"><td><b>ED-15</b></td><td>F. T.<div style="font-size:11px;color:var(--muted)"></div></td><td class="mono">69</td><td style="font-size:12.5px">Productive cough, chills</td><td class="mono">108</td><td class="mono">23</td><td class="mono">38.9</td><td class="mono"><b>A</b></td><td class="mono">104</td><td class="mono">1.6</td><td class="score mono" style="color:var(--amber)">50</td><td><span class="pill p-mod">MODERATE</span></td></tr></tbody>
+          </table>
+        </div>
+        <p class="legend" data-i="legend">Click any row to open the patient view, the reason the alert fired, and the acknowledge / override pathway.</p>
+      </section>
+
+      <!-- PATIENT -->
+      <section id="v-patient" class="hidden">
+        <div class="two">
+          <div>
+            <div class="card" style="padding:14px 16px;margin-bottom:14px">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <div>
+                  <div style="font-size:18px;font-weight:800" id="pName">—</div>
+                  <div style="font-size:12.5px;color:var(--muted)" id="pMeta">—</div>
+                </div>
+                <div style="text-align:end">
+                  <div style="font-size:11px;color:var(--muted)" data-i="lastupd">Last updated</div>
+                  <div style="font-size:13px;font-weight:700" id="pTime">—</div>
+                </div>
+              </div>
+            </div>
+            <div class="card" style="padding:14px 16px;margin-bottom:14px">
+              <h3 class="sec" data-i="h_vitals">Clinical inputs — edit any value to recalculate live</h3>
+              <div class="vit" id="vitBoxes"></div>
+              <h3 class="sec" style="margin-top:14px" data-i="h_ctx">Patient context &amp; trend</h3>
+              <div id="ctxBoxes" style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px"></div>
+            </div>
+            <div class="card" style="padding:14px 16px">
+              <h3 class="sec" data-i="h_audit">Audit trail (every action is logged)</h3>
+              <div class="audit" id="auditBox"></div>
+            </div>
+          </div>
+          <div>
+            <div class="card gauge" style="margin-bottom:14px">
+              <h3 class="sec" data-i="h_score">Sepsis risk score (0–100)</h3>
+              <div class="gaugeNum mono" id="gNum">0</div>
+              <div class="pill p-low" id="gTier">LOW</div>
+              <div class="gaugeBar"><div class="gaugeFill" id="gFill" style="width:0%;background:var(--green)"></div></div>
+              <div class="ticks"><span>0</span><span>40</span><span>70</span><span>100</span></div>
+              <div id="missNote" style="display:none;font-size:10.5px;font-weight:600;border-radius:6px;padding:7px 9px;margin-top:8px;text-align:left"></div>
+              <div style="font-size:11px;color:var(--muted);margin-top:8px" data-i="notprob">Illustrative rules-based score — not a validated probability.</div>
+            </div>
+            <div class="card" style="padding:14px 16px;margin-bottom:14px">
+              <h3 class="sec" data-i="h_rules">Alert reason — rules fired</h3>
+              <ul class="rules" id="ruleList"></ul>
+            </div>
+            <div class="alert" id="alertBox">
+              <h4 id="aTitle">—</h4>
+              <div style="font-size:12.5px" id="aSub"></div>
+              <ul class="acts" id="aActs"></ul>
+              <div class="timer hidden" id="aTimer"></div>
+              <div class="actions">
+                <button class="btn btn-green" id="ackBtn" data-i="ack">✓ Acknowledge</button>
+                <button class="btn btn-red" id="ovrBtn" data-i="ovr">✕ Override</button>
+              </div>
+              <div id="ovrPanel" class="hidden" style="margin-top:10px">
+                <select id="ovrReason" style="width:100%;margin-bottom:8px">
+                  <option data-i="o1">Alternative diagnosis more likely</option>
+                  <option data-i="o2">Known chronic abnormal baseline</option>
+                  <option data-i="o3">Already treated / bundle in progress</option>
+                  <option data-i="o4">Comfort care / goals-of-care limitation</option>
+                  <option data-i="o5">Data error — value not clinically valid</option>
+                </select>
+                <textarea id="ovrNote" rows="2" style="width:100%" placeholder="Optional comment"></textarea>
+                <button class="btn btn-teal" id="ovrSave" style="margin-top:8px" data-i="save">Save override</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ANALYTICS -->
+      <section id="v-analytics" class="hidden">
+        <div class="kpis" style="margin-bottom:14px">
+          <div class="card kpi"><div class="l" data-i="a1">Screening coverage</div><div class="n mono">82.4%</div><div class="t ok" data-i="tgt80">Target ≥80% — met</div></div>
+          <div class="card kpi"><div class="l" data-i="a2">High-risk alerts acknowledged ≤10 min</div><div class="n mono">76.0%</div><div class="t ok" data-i="tgt70">Target ≥70% — met</div></div>
+          <div class="card kpi"><div class="l" data-i="a3">Recognition → first antibiotic (median)</div><div class="n mono">58 min</div><div class="t ok" data-i="tgt60">Target ≤60 min — met</div></div>
+          <div class="card kpi"><div class="l" data-i="a4">Alert override rate</div><div class="n mono">24.0%</div><div class="t ok" data-i="tgt30">Target ≤30% — met</div></div>
+          <div class="card kpi"><div class="l" data-i="a5">Missed-case safety events</div><div class="n mono">0</div><div class="t ok" data-i="tgt0">Weekly harm review</div></div>
+        </div>
+        <div class="grid" style="grid-template-columns:1.3fr 1fr">
+          <div class="card" style="padding:14px 16px">
+            <h3 class="sec" data-i="h_chart">Recognition → first antibiotic, median minutes (pilot weeks vs baseline)</h3>
+            <div class="bars" id="barsBox"></div>
+            <p class="legend" data-i="chartnote">Baseline 96 min (Feb–Apr 2026, 512 sepsis cases). Pilot target ≤60 min. Illustrative pilot values.</p>
+          </div>
+          <div class="card" style="padding:14px 16px">
+            <h3 class="sec" data-i="h_eq">Equity monitoring — no subgroup left behind</h3>
+            <table><thead><tr><th data-i="e1">Subgroup</th><th data-i="e2">Screened</th><th data-i="e3">Ack ≤10 min</th><th data-i="e4">Gap</th></tr></thead>
+            <tbody id="eqBody"></tbody></table>
+            <p class="legend" data-i="eqnote">Subgroups monitored from day 1: age, sex, insurance status, arrival mode, shift.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- LOGIC -->
+      <section id="v-logic" class="hidden">
+        <div class="grid" style="grid-template-columns:1fr 1fr">
+          <div class="card" style="padding:16px 18px">
+            <h3 class="sec" data-i="h_logic">Deterministic rule set v1.0 — fully transparent</h3>
+            <table><thead><tr><th data-i="l1">Domain</th><th data-i="l2">Criterion</th><th data-i="l3">Points</th></tr></thead><tbody id="logicBody"></tbody></table>
+          </div>
+          <div>
+            <div class="card" style="padding:16px 18px;margin-bottom:14px">
+              <h3 class="sec" data-i="h_gov">Governance &amp; safety controls</h3>
+              <ul class="acts" id="govList"></ul>
+            </div>
+            <div class="card" style="padding:16px 18px">
+              <h3 class="sec" data-i="h_excl">MVP exclusions</h3>
+              <ul class="acts" id="exclList"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============ RULE SET (Appendix C — deterministic, transparent) ============ */
+const RULES = [
+  {d:'vital', k:'hr',   t:'HR ≥ 110 bpm',            ar:'النبض ≥ 110',            p:15, f:v=>v.hr>=110},
+  {d:'vital', k:'rr',   t:'RR ≥ 22 /min',            ar:'معدل التنفس ≥ 22',       p:15, f:v=>v.rr>=22},
+  {d:'vital', k:'temp', t:'Temp ≥ 38.3 °C',          ar:'الحرارة ≥ 38.3',         p:10, f:v=>v.temp>=38.3},
+  {d:'vital', k:'sbp',  t:'SBP < 100 mmHg',          ar:'الضغط الانقباضي < 100',  p:15, f:v=>v.sbp<100},
+  {d:'vital', k:'spo2', t:'SpO₂ ≤ 92 %',             ar:'تشبع الأكسجين ≤ 92',     p:10, f:v=>v.spo2<=92},
+  {d:'vital', k:'ment', t:'Altered mentation (AVPU not A)', ar:'اضطراب مستوى الوعي',     p:15, f:v=>!!v.ment&&v.ment!=='A'},
+  {d:'lab',   k:'lac',  t:'Lactate ≥ 2.0 mmol/L',    ar:'اللاكتات ≥ 2.0',         p:20, f:v=>v.lac!=null&&v.lac>=2.0},
+  {d:'lab',   k:'wbc',  t:'WBC ≥ 12 or ≤ 4 ×10⁹/L',  ar:'الكرات البيضاء ≥12 أو ≤4',p:15, f:v=>v.wbc!=null&&(v.wbc>=12||v.wbc<=4)},
+  {d:'lab',   k:'cr',   t:'Creatinine ≥ 1.2 mg/dL',  ar:'الكرياتينين ≥ 1.2',      p:10, f:v=>v.cr!=null&&v.cr>=1.2},
+  {d:'lab',   k:'plt',  t:'Platelets ≤ 150 ×10⁹/L',  ar:'الصفائح ≤ 150',          p:10, f:v=>v.plt!=null&&v.plt<=150},
+  {d:'lab',   k:'crp',  t:'CRP ≥ 100 mg/L',          ar:'CRP ≥ 100',              p:10, f:v=>v.crp!=null&&v.crp>=100},
+  {d:'ctx',   k:'age',  t:'Age ≥ 65 years',          ar:'السن ≥ 65 سنة',          p:5,  f:v=>v.age>=65},
+  {d:'ctx',   k:'immu', t:'Immunocompromised',       ar:'نقص المناعة',            p:10, f:v=>!!v.immu},
+  {d:'ctx',   k:'surg', t:'Recent surgery / invasive procedure', ar:'جراحة حديثة', p:10, f:v=>v.surg===1},
+  {d:'ctx',   k:'inf',  t:'Suspected / documented infection',    ar:'عدوى مشتبهة', p:10, f:v=>!!v.inf},
+  {d:'trend', k:'tlac', t:'Rising lactate',          ar:'ارتفاع اللاكتات',        p:10, f:v=>!!v.tlac},
+  {d:'trend', k:'tmap', t:'MAP drop ≥ 20 mmHg',      ar:'هبوط الضغط الشرياني ≥20',p:10, f:v=>!!v.tmap},
+  {d:'trend', k:'trr',  t:'RR increase ≥ 8 /min',    ar:'زيادة التنفس ≥ 8',       p:5,  f:v=>!!v.trr},
+  {d:'trend', k:'ttmp', t:'Temp rising ≥ 1 °C',      ar:'ارتفاع الحرارة ≥ 1',     p:5,  f:v=>!!v.ttmp}
+];
+const VITALS = [
+  {k:'hr',  l:'HR',       ar:'النبض',    u:'bpm',   step:1,   abn:v=>v.hr>=110},
+  {k:'rr',  l:'RR',       ar:'التنفس',   u:'/min',  step:1,   abn:v=>v.rr>=22},
+  {k:'temp',l:'Temp',     ar:'الحرارة',  u:'°C',    step:0.1, abn:v=>v.temp>=38.3},
+  {k:'sbp', l:'SBP',      ar:'الضغط',    u:'mmHg',  step:1,   abn:v=>v.sbp<100},
+  {k:'spo2',l:'SpO₂',     ar:'الأكسجين', u:'%',     step:1,   abn:v=>v.spo2<=92},
+  {k:'lac', l:'Lactate',  ar:'اللاكتات', u:'mmol/L',step:0.1, opt:1, abn:v=>v.lac!=null&&v.lac>=2.0},
+  {k:'wbc', l:'WBC',      ar:'الكرات',   u:'×10⁹/L',step:0.1, opt:1, abn:v=>v.wbc!=null&&(v.wbc>=12||v.wbc<=4)},
+  {k:'cr',  l:'Creat.',   ar:'كرياتينين',u:'mg/dL', step:0.1, opt:1, abn:v=>v.cr!=null&&v.cr>=1.2},
+  {k:'plt', l:'Platelets',ar:'الصفائح',  u:'×10⁹/L',step:1,   opt:1, abn:v=>v.plt!=null&&v.plt<=150},
+  {k:'crp', l:'CRP',      ar:'CRP',      u:'mg/L',  step:1,   opt:1, abn:v=>v.crp!=null&&v.crp>=100}
+];
+const CTX = [
+  {k:'inf', l:'Suspected infection', ar:'عدوى مشتبهة'},
+  {k:'immu',l:'Immunocompromised',   ar:'نقص مناعة'},
+  {k:'tlac',l:'Rising lactate',      ar:'لاكتات مرتفعة'},
+  {k:'tmap',l:'MAP drop ≥20',        ar:'هبوط الضغط'},
+  {k:'trr', l:'RR increase ≥8',      ar:'زيادة التنفس'},
+  {k:'ttmp',l:'Temp rising ≥1°C',    ar:'ارتفاع الحرارة'}
+];
+function seed(){return [
+ {id:'ED-2026-0152',bed:'ED-12',name:'M. A.',ar:'م. ع.',age:62,cc:'Fever, shortness of breath',arcc:'حرارة وضيق تنفس',
+  hr:112,rr:24,temp:38.6,sbp:96,spo2:94,ment:'A',lac:1.8,wbc:15.2,cr:1.0,plt:180,crp:80,inf:1,immu:0,surg:0,tlac:0,tmap:0,trr:0,ttmp:0},
+ {id:'ED-2026-0158',bed:'ED-04',name:'S. H.',ar:'س. ح.',age:71,cc:'Abdominal pain, post-op day 3',arcc:'ألم بطني بعد جراحة',
+  hr:104,rr:20,temp:37.9,sbp:112,spo2:95,ment:'A',lac:null,wbc:13.4,cr:1.1,plt:210,crp:96,inf:1,immu:0,surg:1,tlac:0,tmap:0,trr:0,ttmp:0},
+ {id:'ED-2026-0161',bed:'ED-07',name:'N. K.',ar:'ن. ك.',age:44,cc:'Dysuria, flank pain',arcc:'حرقان بول وألم بالخاصرة',
+  hr:96,rr:18,temp:38.4,sbp:118,spo2:97,ment:'A',lac:1.4,wbc:11.2,cr:0.9,plt:240,crp:64,inf:1,immu:0,surg:0,tlac:0,tmap:0,trr:0,ttmp:0},
+ {id:'ED-2026-0164',bed:'ED-09',name:'A. R.',ar:'أ. ر.',age:78,cc:'Confusion, reduced oral intake',arcc:'تشوش وقلة أكل',
+  hr:118,rr:26,temp:36.2,sbp:88,spo2:94,ment:'V',lac:null,wbc:3.6,cr:1.0,plt:210,crp:60,inf:1,immu:0,surg:2,tlac:0,tmap:0,trr:0,ttmp:0},
+ {id:'ED-2026-0169',bed:'ED-02',name:'H. M.',ar:'ه. م.',age:35,cc:'Ankle sprain',arcc:'التواء كاحل',
+  hr:78,rr:16,temp:36.8,sbp:126,spo2:99,ment:'A',lac:0.9,wbc:7.8,cr:0.8,plt:265,crp:4,inf:0,immu:0,surg:0,tlac:0,tmap:0,trr:0,ttmp:0},
+ {id:'ED-2026-0173',bed:'ED-15',name:'F. T.',ar:'ف. ت.',age:69,cc:'Productive cough, chills',arcc:'كحة وقشعريرة',
+  hr:108,rr:23,temp:38.9,sbp:104,spo2:92,ment:'A',lac:1.6,wbc:null,cr:1.0,plt:190,crp:80,inf:1,immu:0,surg:0,tlac:0,tmap:0,trr:0,ttmp:0}
+];}
+let PTS = seed(), cur = 0, lang='en', simTimer=null, ackTimer=null, ackLeft=600;
+
+const CORE=['hr','rr','temp','sbp','spo2','ment'];
+function coreCount(p){ return CORE.filter(k=>p[k]!=null&&p[k]!=='').length; }
+function missingOptional(p){
+  const m=[];
+  if(p.lac==null) m.push(lang==='en'?'lactate':'اللاكتات');
+  if(p.wbc==null) m.push(lang==='en'?'WBC':'الكرات البيضاء');
+  if(p.cr==null)  m.push(lang==='en'?'creatinine':'الكرياتينين');
+  if(p.plt==null) m.push(lang==='en'?'platelets':'الصفائح');
+  if(p.crp==null) m.push('CRP');
+  if(p.surg===2)  m.push(lang==='en'?'surgical history':'التاريخ الجراحي');
+  return m;
+}
+function score(p){
+  let s=0, fired=[];
+  if(coreCount(p)<3) return {s:null, fired:[], missing:missingOptional(p)};
+  RULES.forEach(r=>{ if(r.f(p)){ s+=r.p; fired.push(r);} });
+  return {s:Math.min(s,100), fired, missing:missingOptional(p)};
+}
+function tier(s){ if(s==null) return 'none'; return s>=70?'high': s>=40?'mod':'low'; }
+const TIERTXT={none:{en:'NO SCORE',ar:'لا توجد درجة',c:'var(--muted)'},high:{en:'HIGH RISK',ar:'خطورة عالية',c:'var(--red)'},mod:{en:'MODERATE',ar:'خطورة متوسطة',c:'var(--amber)'},low:{en:'LOW RISK',ar:'خطورة منخفضة',c:'var(--green)'}};
+
+/* ---------------- i18n ---------------- */
+const T={
+ brand:['SEPSIS<br>GUARDIAN','سيبسِس<br>جارديان'], brandsub:['MVP • RULES-BASED CDS','نسخة أولية • قواعد شفافة'],
+ nav1:['ED Worklist','قائمة الطوارئ'], nav2:['Patient & Alert','المريض والتنبيه'], nav3:['Analytics','المؤشرات'], nav4:['Rules & Governance','القواعد والحوكمة'],
+ foot:['Sepsis Guardian v1.0 — deterministic rules engine.<br>Human-in-the-loop. Clinician decision is final.','النسخة 1.0 — محرك قواعد شفاف.<br>القرار النهائي دائمًا للطبيب.'],
+ t_worklist:['Adult ED — Live Screening Worklist','قسم الطوارئ — الفرز اللحظي'],
+ s_worklist:['One hospital • One adult ED • Rules screen every eligible encounter every 5 minutes','مستشفى واحد • طوارئ البالغين • فحص كل الحالات كل 5 دقائق'],
+ t_patient:['Patient View — Alert Reason & Clinician Decision','ملف المريض — سبب التنبيه وقرار الطبيب'],
+ s_patient:['Every point in the score is visible. The clinician acknowledges or overrides.','كل نقطة في الحساب ظاهرة. الطبيب يوافق أو يتجاوز.'],
+ t_analytics:['Pilot Performance & Safety Dashboard','لوحة أداء وسلامة التجربة'],
+ s_analytics:['4-week prospective pilot • one adult ED • illustrative values','تجربة 4 أسابيع • طوارئ واحدة • قيم توضيحية'],
+ t_logic:['Transparent Rule Set & Governance','مجموعة القواعد والحوكمة'],
+ s_logic:['No black box. Every threshold is published, reviewed and revalidated quarterly.','لا صندوق أسود. كل حد منشور ويُراجع كل ربع سنة.'],
+ sim:['▶ Simulate deterioration','▶ محاكاة تدهور الحالة'], reset:['Reset demo','إعادة الضبط'],
+ flag:['ILLUSTRATIVE PROTOTYPE — synthetic data only. Not connected to live patient data. Not for clinical use.','نموذج توضيحي — بيانات افتراضية فقط وغير متصل ببيانات مرضى حقيقية.'],
+ k_screened:['Encounters screened today','حالات تم فحصها اليوم'], k_high:['High-risk alerts active','تنبيهات عالية الخطورة'],
+ k_mod:['Moderate — reassess','متوسطة — إعادة تقييم'], k_ack:['Median time to acknowledge','متوسط زمن الاستجابة'],
+ c_bed:['Bed','السرير'], c_pt:['Patient','المريض'], c_age:['Age','السن'], c_cc:['Chief complaint','الشكوى'],
+ c_score:['Risk','الدرجة'], c_tier:['Tier','التصنيف'],
+ legend:['Click any row to open the patient view, the reason the alert fired, and the acknowledge / override pathway.','اضغط على أي صف لعرض تفاصيل المريض وسبب التنبيه وقرار الطبيب.'],
+ lastupd:['Last updated','آخر تحديث'],
+ h_vitals:['Clinical inputs — edit any value to recalculate live','المؤشرات الحيوية — عدّل أي قيمة ليعاد الحساب فورًا'],
+ h_ctx:['Patient context & trend','سياق المريض والاتجاه'], h_audit:['Audit trail (every action is logged)','سجل التدقيق (كل إجراء مسجل)'],
+ h_score:['Sepsis risk score (0–100)','درجة خطورة الإنتان (0–100)'], h_rules:['Alert reason — rules fired','سبب التنبيه — القواعد المفعّلة'],
+ notprob:['Illustrative rules-based score — not a validated probability.','درجة توضيحية قائمة على قواعد وليست احتمالًا معتمدًا.'],
+ ack:['✓ Acknowledge','✓ موافقة'], ovr:['✕ Override','✕ تجاوز'], save:['Save override','حفظ التجاوز'],
+ o1:['Alternative diagnosis more likely','تشخيص بديل أرجح'], o2:['Known chronic abnormal baseline','قيم مزمنة معروفة'],
+ o3:['Already treated / bundle in progress','العلاج بدأ بالفعل'], o4:['Comfort care / goals-of-care limitation','رعاية تلطيفية'],
+ o5:['Data error — value not clinically valid','خطأ في البيانات'],
+ a1:['Screening coverage','تغطية الفحص'], a2:['High-risk alerts acknowledged ≤10 min','استجابة خلال 10 دقائق'],
+ a3:['Recognition → first antibiotic (median)','من التشخيص للمضاد الحيوي'], a4:['Alert override rate','نسبة تجاوز التنبيه'],
+ a5:['Missed-case safety events','حالات فائتة'],
+ tgt80:['Target ≥80% — met','المستهدف ≥80% — تحقق'], tgt70:['Target ≥70% — met','المستهدف ≥70% — تحقق'],
+ tgt60:['Target ≤60 min — met','المستهدف ≤60 دقيقة — تحقق'], tgt30:['Target ≤30% — met','المستهدف ≤30% — تحقق'],
+ tgt0:['Weekly harm review','مراجعة أسبوعية للسلامة'],
+ h_chart:['Recognition → first antibiotic, median minutes (pilot weeks vs baseline)','زمن المضاد الحيوي بالدقائق عبر أسابيع التجربة'],
+ chartnote:['Baseline 96 min (Feb–Apr 2026, 512 sepsis cases). Pilot target ≤60 min. Illustrative pilot values.','خط الأساس 96 دقيقة (فبراير–أبريل 2026، 512 حالة). المستهدف ≤60 دقيقة.'],
+ h_eq:['Equity monitoring — no subgroup left behind','مراقبة العدالة بين الفئات'],
+ e1:['Subgroup','الفئة'], e2:['Screened','تم فحصهم'], e3:['Ack ≤10 min','استجابة ≤10 د'], e4:['Gap','الفجوة'],
+ eqnote:['Subgroups monitored from day 1: age, sex, insurance status, arrival mode, shift.','فئات تُراقب من اليوم الأول: السن، النوع، التأمين، وسيلة الوصول، الوردية.'],
+ h_logic:['Deterministic rule set v1.0 — fully transparent','مجموعة قواعد شفافة — النسخة 1.0'],
+ l1:['Domain','المجال'], l2:['Criterion','المعيار'], l3:['Points','النقاط'],
+ h_gov:['Governance & safety controls','الحوكمة وضوابط السلامة'], h_excl:['MVP exclusions','استثناءات النسخة الأولية']
+};
+const GOV=[['Clinician must acknowledge a high-risk alert within 10 minutes','يجب على الطبيب الاستجابة خلال 10 دقائق'],
+ ['Override requires a structured reason — logged and reviewed weekly','التجاوز يتطلب سببًا مسجلًا ويُراجع أسبوعيًا'],
+ ['Escalation to senior clinician if a high-risk alert is unanswered','تصعيد للطبيب الأعلى عند عدم الاستجابة'],
+ ['All alerts, actions and overrides retained in the audit log','كل التنبيهات والإجراءات محفوظة في سجل التدقيق'],
+ ['Thresholds revalidated at least quarterly by the governance committee','مراجعة الحدود كل ربع سنة'],
+ ['Egypt PDPL Law 151/2020 • GAHAR standards • HL7 FHIR R4','قانون حماية البيانات 151/2020 • معايير جهار • FHIR R4']];
+const EXCL=[['Pregnancy (physiological vital-sign variation)','الحمل'],['Chronic dialysis patients','مرضى الغسيل الكلوي المزمن'],
+ ['Comfort care / DNR','الرعاية التلطيفية'],['Stable outpatients without suspected infection','حالات مستقرة دون شك في عدوى'],
+ ['Fewer than 3 core components available → no score calculated','أقل من 3 عناصر أساسية → لا يتم الحساب'],
+ ['Machine learning is Phase 2 — not part of the MVP','الذكاء الاصطناعي مرحلة ثانية وليس جزءًا من النسخة الأولية']];
+const EQ=[['Age ≥65','1,062','74%','ref'],['Age 18–64','892','77%','+3 pp'],['Female','1,103','75%','ref'],
+ ['Male','1,325','77%','+2 pp'],['Uninsured / OOP','614','71%','−4 pp'],['Night shift','708','72%','−5 pp']];
+const BARS=[['Baseline',96],['Week 1',88],['Week 2',74],['Week 3',63],['Week 4',58]];
+
+function tr(k){ const v=T[k]; return v? v[lang==='en'?0:1] : ''; }
+function applyLang(){
+  document.body.classList.toggle('ar', lang==='ar');
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i]').forEach(el=>{ const t=tr(el.dataset.i); if(t) el.innerHTML=t; });
+  document.getElementById('langBtn').textContent = lang==='en' ? 'العربية' : 'English';
+  render();
+}
+/* ---------------- rendering ---------------- */
+function fmt(p,k){ const v=p[k]; if(v==null||v==='') return '';
+  return (k==='temp'||k==='lac'||k==='wbc'||k==='cr')? Number(v).toFixed(1) : String(Math.round(v)); }
+function disp(p,k){ const t=fmt(p,k); return t===''? '—' : t; }
+const AVPU={A:['Alert','واعٍ'],V:['Voice','يستجيب للصوت'],P:['Pain','يستجيب للألم'],U:['Unresponsive','لا يستجيب']};
+function renderWorklist(){
+  const tb=document.getElementById('wlBody'); tb.innerHTML='';
+  let hi=0, mo=0;
+  PTS.forEach((p,i)=>{
+    const r=score(p), t=tier(r.s); if(t==='high')hi++; if(t==='mod')mo++;
+    const tr_=document.createElement('tr'); tr_.className='row';
+    tr_.innerHTML=`<td><b>${p.bed}</b></td><td>${lang==='en'?p.name:p.ar}<div style="font-size:11px;color:var(--muted)" class="mono">${p.id}</div></td>
+      <td class="mono">${p.age}</td><td style="font-size:12.5px">${lang==='en'?p.cc:p.arcc}</td>
+      <td class="mono">${disp(p,'hr')}</td><td class="mono">${disp(p,'rr')}</td><td class="mono">${disp(p,'temp')}</td>
+      <td class="mono">${disp(p,'sbp')}</td><td class="mono"><b>${p.ment||'—'}</b></td><td class="mono">${disp(p,'lac')}</td>
+      <td class="score mono" style="color:${TIERTXT[t].c}">${r.s==null?'—':r.s}</td>
+      <td><span class="pill p-${t}">${TIERTXT[t][lang]}</span></td>`;
+    tr_.onclick=()=>{ cur=i; show('patient'); };
+    tb.appendChild(tr_);
+  });
+  document.getElementById('wHigh').textContent=hi;
+  document.getElementById('wMod').textContent=mo;
+  document.getElementById('navBadge').textContent=hi;
+  document.getElementById('navBadge').style.display = hi? 'inline-block':'none';
+}
+function renderPatient(){
+  const p=PTS[cur], r=score(p), t=tier(r.s);
+  document.getElementById('pName').textContent = (lang==='en'?p.name:p.ar)+' — '+p.bed;
+  document.getElementById('pMeta').textContent = `${p.id} | ${lang==='en'?'Age':'السن'} ${p.age} | ${lang==='en'?p.cc:p.arcc}`;
+  document.getElementById('pTime').textContent = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  // vitals
+  const vb=document.getElementById('vitBoxes'); vb.innerHTML='';
+  VITALS.forEach(v=>{
+    const na=(p[v.k]==null);
+    const d=document.createElement('div'); d.className='vitbox'+(v.abn(p)?' abn':'')+(na?' na':'');
+    d.innerHTML=`<label>${lang==='en'?v.l:v.ar}${v.opt?' <span style="color:#8AA0B4;text-transform:none">· optional</span>':''} <span style="text-transform:none">(${v.u})</span></label>
+      <input type="number" step="${v.step}" value="${fmt(p,v.k)}" placeholder="${lang==='en'?'not available':'غير متاح'}" data-k="${v.k}">`;
+    d.querySelector('input').oninput=e=>{
+      const raw=e.target.value.trim();
+      p[v.k] = raw===''? null : (parseFloat(raw)||0);
+      renderPatient(); renderWorklist(); };
+    vb.appendChild(d);
+  });
+  const cb=document.getElementById('ctxBoxes'); cb.innerHTML='';
+  const mw=document.createElement('label');
+  mw.style.cssText='display:flex;gap:6px;align-items:center';
+  mw.innerHTML=`<b>${lang==='en'?'Conscious level (AVPU)':'مستوى الوعي'}</b>
+    <select>${Object.keys(AVPU).map(k=>`<option value="${k}" ${p.ment===k?'selected':''}>${k} — ${AVPU[k][lang==='en'?0:1]}</option>`).join('')}</select>`;
+  mw.querySelector('select').onchange=e=>{ p.ment=e.target.value; renderPatient(); renderWorklist(); };
+  cb.appendChild(mw);
+  const sw=document.createElement('label');
+  sw.style.cssText='display:flex;gap:6px;align-items:center';
+  sw.innerHTML=`<b>${lang==='en'?'Recent surgery':'جراحة حديثة'}</b>
+    <select>
+      <option value="1" ${p.surg===1?'selected':''}>${lang==='en'?'Yes':'نعم'}</option>
+      <option value="0" ${p.surg===0?'selected':''}>${lang==='en'?'No':'لا'}</option>
+      <option value="2" ${p.surg===2?'selected':''}>${lang==='en'?'Not documented (optional)':'غير موثق'}</option>
+    </select>`;
+  sw.querySelector('select').onchange=e=>{ p.surg=parseInt(e.target.value,10); renderPatient(); renderWorklist(); };
+  cb.appendChild(sw);
+  CTX.forEach(c=>{
+    const l=document.createElement('label'); l.style.cssText='display:flex;gap:6px;align-items:center;cursor:pointer';
+    l.innerHTML=`<input type="checkbox" ${p[c.k]?'checked':''}> ${lang==='en'?c.l:c.ar}`;
+    l.querySelector('input').onchange=e=>{ p[c.k]=e.target.checked?1:0; renderPatient(); renderWorklist(); };
+    cb.appendChild(l);
+  });
+  // gauge
+  document.getElementById('gNum').textContent=(r.s==null?'—':r.s);
+  document.getElementById('gNum').style.color=TIERTXT[t].c;
+  const g=document.getElementById('gTier'); g.textContent=TIERTXT[t][lang]; g.className='pill p-'+t;
+  const f=document.getElementById('gFill'); f.style.width=(r.s==null?0:r.s)+'%'; f.style.background=TIERTXT[t].c;
+  const mn=document.getElementById('missNote');
+  if(r.s==null){ mn.style.display='block'; mn.style.background='#FFF3F1'; mn.style.color='var(--red)';
+    mn.textContent = lang==='en'
+      ? 'No score produced — fewer than three core observations are recorded. Missing data is shown, never scored as low risk.'
+      : 'لا يتم حساب درجة — أقل من ثلاث علامات أساسية مسجلة. البيانات الناقصة تُعرض ولا تُحتسب كخطورة منخفضة.'; }
+  else if(r.missing&&r.missing.length){ mn.style.display='block'; mn.style.background='#FFF9EC'; mn.style.color='#8A6100';
+    mn.textContent = (lang==='en'?'Optional inputs not available: ':'مدخلات اختيارية غير متاحة: ')+r.missing.join(', ')
+      +(lang==='en'?'. The score is computed on what exists and may under-estimate.':'. الدرجة محسوبة على المتاح وقد تكون أقل من الحقيقة.'); }
+  else { mn.style.display='none'; }
+  // rules
+  const ul=document.getElementById('ruleList'); ul.innerHTML='';
+  if(!r.fired.length) ul.innerHTML=`<li style="color:var(--muted)">${lang==='en'?'No criteria met — routine care':'لا توجد معايير مفعّلة — رعاية معتادة'}</li>`;
+  r.fired.forEach(x=>{ const li=document.createElement('li'); li.innerHTML=`<span>${lang==='en'?x.t:x.ar}</span><b>+${x.p}</b>`; ul.appendChild(li); });
+  if(r.missing&&r.missing.length){ const li=document.createElement('li');
+    li.style.cssText='color:#8A6100;border-bottom:0';
+    li.innerHTML=`<span>${(lang==='en'?'Not evaluated — no value: ':'لم تُقيَّم — لا توجد قيمة: ')+r.missing.join(', ')}</span><b>—</b>`;
+    ul.appendChild(li); }
+  // alert
+  const box=document.getElementById('alertBox'); box.className='alert '+(t==='high'?'':t);
+  const acts = t==='high'
+    ? (lang==='en'?['Obtain blood cultures before antibiotics','Measure serum lactate now','Consider broad-spectrum antibiotics within 60 minutes','Start fluid resuscitation if hypotensive','Escalate to senior clinician if no response in 10 minutes']
+                  :['سحب مزرعة دم قبل المضاد','قياس اللاكتات فورًا','مضاد حيوي واسع خلال 60 دقيقة','بدء السوائل عند هبوط الضغط','تصعيد للطبيب الأعلى خلال 10 دقائق'])
+    : t==='mod' ? (lang==='en'?['Repeat full assessment within 30 minutes','Consider lactate and cultures','Monitor closely for deterioration']:['إعادة التقييم خلال 30 دقيقة','فكر في اللاكتات والمزرعة','متابعة دقيقة'])
+    : (lang==='en'?['No alert generated — continue routine care','Automatic rescreening every 5 minutes']:['لا يوجد تنبيه — رعاية معتادة','إعادة فحص تلقائي كل 5 دقائق']);
+  document.getElementById('aTitle').textContent = t==='high' ? (lang==='en'?'⚠ HIGH-RISK SEPSIS ALERT':'⚠ تنبيه إنتان عالي الخطورة')
+    : t==='mod' ? (lang==='en'?'MODERATE RISK — REASSESS':'خطورة متوسطة — إعادة تقييم') : (lang==='en'?'LOW RISK — NO ALERT':'خطورة منخفضة — لا تنبيه');
+  document.getElementById('aSub').textContent = lang==='en'
+    ? 'Informational only. Clinical judgment is required and remains final.'
+    : 'للاسترشاد فقط. القرار الإكلينيكي النهائي للطبيب.';
+  document.getElementById('aActs').innerHTML = acts.map(a=>`<li>${a}</li>`).join('');
+  document.getElementById('ackBtn').style.display = t==='low'?'none':'inline-block';
+  document.getElementById('ovrBtn').style.display = t==='low'?'none':'inline-block';
+  startAckTimer(t==='high');
+  renderAudit();
+}
+function startAckTimer(on){
+  const el=document.getElementById('aTimer');
+  clearInterval(ackTimer);
+  if(!on){ el.classList.add('hidden'); return; }
+  el.classList.remove('hidden'); ackLeft=600;
+  const tick=()=>{ const m=String(Math.floor(ackLeft/60)).padStart(2,'0'), s=String(ackLeft%60).padStart(2,'0');
+    el.textContent = (lang==='en'?'Acknowledge within ':'يجب الاستجابة خلال ')+m+':'+s+(lang==='en'?' — otherwise escalated to senior clinician':' — وإلا يتم التصعيد');
+    if(ackLeft--<=0) clearInterval(ackTimer); };
+  tick(); ackTimer=setInterval(tick,1000);
+}
+let AUDIT=[];
+function renderAudit(){
+  const b=document.getElementById('auditBox');
+  const p=PTS[cur], r=score(p);
+  const base=[{t:'CDS screened encounter — rules v1.0', ar:'تم فحص الحالة — قواعد 1.0'},
+              {t:`Risk score calculated: ${r.s}/100 (${TIERTXT[tier(r.s)].en})`, ar:`تم حساب الدرجة: ${r.s}/100`}];
+  const rows=[...base.map(x=>({time:'', txt: lang==='en'?x.t:x.ar})), ...AUDIT.filter(a=>a.pid===p.id).map(a=>({time:a.time, txt:a.txt}))];
+  b.innerHTML = rows.map(x=>`<div><b>${x.time||new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</b> — ${x.txt}</div>`).join('');
+}
+function log(txt){
+  AUDIT.push({pid:PTS[cur].id, time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}), txt});
+  renderAudit();
+}
+function renderAnalytics(){
+  document.getElementById('eqBody').innerHTML = EQ.map(r=>`<tr><td>${r[0]}</td><td class="mono">${r[1]}</td><td class="mono">${r[2]}</td><td class="mono">${r[3]}</td></tr>`).join('');
+  const max=100;
+  document.getElementById('barsBox').innerHTML = BARS.map(b=>{
+    const h=Math.round(b[1]/max*150), col = b[1]<=60?'var(--green)': b[0]==='Baseline'?'var(--red)':'var(--teal)';
+    return `<div class="bar"><b class="mono">${b[1]}</b><i style="height:${h}px;background:${col}"></i><span>${b[0]}</span></div>`;
+  }).join('');
+}
+function renderLogic(){
+  const dn={vital:['Vital signs','العلامات الحيوية'],lab:['Laboratory','المعمل'],ctx:['Patient context','سياق المريض'],trend:['Trend / deterioration','الاتجاه والتدهور']};
+  document.getElementById('logicBody').innerHTML = RULES.map(r=>
+    `<tr><td style="font-size:12px;color:var(--muted)">${dn[r.d][lang==='en'?0:1]}</td><td>${lang==='en'?r.t:r.ar}</td><td class="mono"><b>+${r.p}</b></td></tr>`).join('')
+    + `<tr><td></td><td><b>${lang==='en'?'Total capped at 100 → 0–39 Low | 40–69 Moderate | 70–100 High':'الإجمالي بحد أقصى 100 → 0–39 منخفض | 40–69 متوسط | 70–100 عالٍ'}</b></td><td></td></tr>`;
+  document.getElementById('govList').innerHTML = GOV.map(g=>`<li>${g[lang==='en'?0:1]}</li>`).join('');
+  document.getElementById('exclList').innerHTML = EXCL.map(g=>`<li>${g[lang==='en'?0:1]}</li>`).join('');
+}
+function render(){ renderWorklist(); renderPatient(); renderAnalytics(); renderLogic(); }
+function show(v){
+  ['worklist','patient','analytics','logic'].forEach(x=>document.getElementById('v-'+x).classList.toggle('hidden', x!==v));
+  document.querySelectorAll('.navitem').forEach(n=>n.classList.toggle('on', n.dataset.view===v));
+  document.getElementById('topTitle').dataset.i='t_'+v; document.getElementById('topSub').dataset.i='s_'+v;
+  document.getElementById('topTitle').innerHTML=tr('t_'+v); document.getElementById('topSub').innerHTML=tr('s_'+v);
+  if(v==='patient') renderPatient();
+}
+/* ---------------- interactions ---------------- */
+document.querySelectorAll('.navitem').forEach(n=>n.onclick=()=>show(n.dataset.view));
+document.getElementById('langBtn').onclick=()=>{ lang = lang==='en'?'ar':'en'; applyLang(); };
+document.getElementById('ackBtn').onclick=()=>{ clearInterval(ackTimer); document.getElementById('aTimer').classList.add('hidden');
+  log(lang==='en'?'Alert ACKNOWLEDGED by ED physician — sepsis bundle initiated':'تمت الموافقة على التنبيه — بدء حزمة الإنتان'); };
+document.getElementById('ovrBtn').onclick=()=>document.getElementById('ovrPanel').classList.toggle('hidden');
+document.getElementById('ovrSave').onclick=()=>{
+  const rs=document.getElementById('ovrReason').selectedOptions[0].textContent;
+  const note=document.getElementById('ovrNote').value.trim();
+  log((lang==='en'?'Alert OVERRIDDEN — reason: ':'تم تجاوز التنبيه — السبب: ')+rs+(note?' | '+note:''));
+  document.getElementById('ovrPanel').classList.add('hidden'); document.getElementById('ovrNote').value='';
+  clearInterval(ackTimer); document.getElementById('aTimer').classList.add('hidden');
+};
+document.getElementById('simBtn').onclick=function(){
+  if(simTimer){ clearInterval(simTimer); simTimer=null; this.innerHTML=tr('sim'); return; }
+  cur = 1; show('patient');                       // start from the moderate patient
+  this.innerHTML = lang==='en'?'■ Stop simulation':'■ إيقاف المحاكاة';
+  let step=0;
+  simTimer=setInterval(()=>{
+    const p=PTS[1];
+    p.hr+=4; p.rr+=1; p.temp=Math.round((p.temp+0.15)*10)/10; p.sbp-=4;
+    if(p.lac!=null) p.lac=Math.round((p.lac+0.2)*10)/10;
+    if(step===2){ p.tmap=1; }
+    if(step===3 && p.ment==='A'){ p.ment='V';
+      log(lang==='en'?'Conscious level deteriorated: A \u2192 V (responds to voice) — altered mentation criterion fired, +15'
+                     :'تدهور مستوى الوعي: A ← V — تفعيل معيار اضطراب الوعي، +15'); }
+    renderPatient(); renderWorklist();
+    if(++step>=6){ clearInterval(simTimer); simTimer=null; document.getElementById('simBtn').innerHTML=tr('sim');
+      log(lang==='en'?'Risk tier escalated LOW → HIGH by deterministic rules':'ارتفعت درجة الخطورة تلقائيًا حسب القواعد'); }
+  },1100);
+};
+document.getElementById('resetBtn').onclick=()=>{ clearInterval(simTimer); simTimer=null; PTS=seed(); AUDIT=[]; cur=0; show('worklist'); render(); };
+try{
+  applyLang(); show('worklist');
+}catch(err){
+  var b=document.getElementById('bootErr');
+  b.style.display='block';
+  b.textContent='Prototype script error: '+(err&&err.message?err.message:err)+
+    '  —  the worklist below is the static fallback. Please send this message to your team.';
+  console.error(err);
+}
+</script>
+</body>
+</html>
